@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wangkaew Hotel: Advanced Cost Controller Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Financial Dashboard Aesthetic */
+        body { font-family: 'Inter', sans-serif; background-color: #0F172A; color: #E2E8F0; } /* Slate 900 bg */
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* Dashboard Cards */
+        .dash-card { background-color: #1E293B; border: 1px solid #334155; border-radius: 0.5rem; } /* Slate 800 */
+        
+        /* Inputs */
+        input[type="range"] { accent-color: #D97706; } /* Amber 600 */
+        .toggle-checkbox:checked { right: 0; border-color: #D97706; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #D97706; }
+        
+        /* Chart Container */
+        .chart-container { 
+            position: relative; 
+            width: 100%; 
+            height: 250px; 
+        }
+
+        /* Status Indicators */
+        .status-badge { padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; text-transform: uppercase; }
+        .status-ok { background: rgba(34, 197, 94, 0.2); color: #4ADE80; border: 1px solid #22C55E; }
+        .status-warn { background: rgba(234, 179, 8, 0.2); color: #FACC15; border: 1px solid #EAB308; }
+        .status-crit { background: rgba(239, 68, 68, 0.2); color: #F87171; border: 1px solid #EF4444; }
+
+        /* Custom Scrollbar for Forecast Table */
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #1E293B; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    </style>
+    <!-- Chosen Palette: "Financial Command" - Slate Dark Mode, Data Blue, Profit Green, Alert Red, Brand Gold -->
+    <!-- Application Structure Plan:
+         1. Header: Metrics summary.
+         2. Left Panel (Controls):
+            - Room & F&B Costs.
+            - NEW: Gift & Marketing Costs (Bouquet, Souvenir, Premium).
+            - Pricing Slider.
+         3. Right Panel (Analysis):
+            - KPI Cards (Cost, Profit, Margin).
+            - Cost Composition Chart (updated with Gifts).
+            - NEW: Seasonal Forecasting Chart (Monthly Profit based on Phitsanulok Occasions).
+    -->
+    <!-- Visualization & Content Choices:
+         1. Cost Composition: Goal -> Compare. Method -> Doughnut Chart. Includes new "Gifts/Mktg" segment.
+         2. Seasonal Forecast: Goal -> Trend/Planning. Method -> Mixed Bar/Line Chart. 
+            - Bars = Net Profit per month.
+            - Line = Demand (Units sold).
+            - X-Axis Annotations = Special Occasions (Songkran, Boat Race, New Year).
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="flex flex-col min-h-screen text-sm">
+
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-700 p-4 sticky top-0 z-50">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-3 h-3 bg-amber-500 rounded-full animate-pulse"></div>
+                <h1 class="text-xl font-bold tracking-wider text-white">COST CONTROLLER <span class="text-slate-500 font-normal">| WANGKAEW 2.0</span></h1>
+            </div>
+            <div class="flex gap-6">
+                 <div class="text-right hidden md:block">
+                    <p class="text-xs text-slate-500">YEARLY PROFIT FORECAST</p>
+                    <p class="text-emerald-400 font-bold mono" id="yearlyProfitVal">--</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-xs text-slate-500">TARGET ADR</p>
+                    <p class="text-amber-500 font-bold mono" id="headerPrice">3,000 THB</p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard -->
+    <main class="flex-grow container mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- LEFT COLUMN: CONTROLS -->
+        <div class="lg:col-span-4 space-y-6">
+            
+            <!-- 1. Persona Presets -->
+            <div class="dash-card p-4">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Target Persona Strategy</h3>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="loadPersona('ev')" class="p-2 rounded bg-slate-700 hover:bg-amber-600 hover:text-white transition-colors text-center text-xs border border-slate-600 group">
+                        <span class="block text-lg mb-1">🚙</span>
+                        EV Stopover
+                    </button>
+                    <button onclick="loadPersona('saimu')" class="p-2 rounded bg-slate-700 hover:bg-amber-600 hover:text-white transition-colors text-center text-xs border border-slate-600 group">
+                        <span class="block text-lg mb-1">🙏</span>
+                        Sai Mu VIP
+                    </button>
+                    <button onclick="loadPersona('anniversary')" class="p-2 rounded bg-slate-700 hover:bg-amber-600 hover:text-white transition-colors text-center text-xs border border-slate-600 group">
+                        <span class="block text-lg mb-1">🥂</span>
+                        Anniversary
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Operational Costs -->
+            <div class="dash-card p-5">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Operational Costs (COGS)</h3>
+                
+                <div class="mb-4">
+                    <label class="block text-xs text-slate-300 mb-1">Room Category</label>
+                    <select id="roomSelect" onchange="calculate()" class="w-full bg-slate-800 border border-slate-600 rounded p-2 text-white focus:border-amber-500 outline-none">
+                        <option value="standard">Standard King (VC: 350)</option>
+                        <option value="deluxe">Deluxe River View (VC: 500)</option>
+                        <option value="suite">Heritage Suite (VC: 800)</option>
+                    </select>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between p-2 rounded bg-slate-800 border border-slate-700">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="checkBreakfast" onchange="calculate()" class="w-4 h-4 accent-amber-500">
+                            <span>Breakfast Buffet</span>
+                        </label>
+                        <span class="mono text-xs text-slate-400">120 THB</span>
+                    </div>
+                    <div class="flex items-center justify-between p-2 rounded bg-slate-800 border border-slate-700">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="checkDinner" onchange="calculate()" class="w-4 h-4 accent-amber-500">
+                            <span>River Terrace Dinner</span>
+                        </label>
+                        <span class="mono text-xs text-slate-400">350 THB</span>
+                    </div>
+                    <div class="flex items-center justify-between p-2 rounded bg-slate-800 border border-slate-700">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="checkTour" onchange="calculate()" class="w-4 h-4 accent-amber-500">
+                            <span>Private Temple Tour</span>
+                        </label>
+                        <span class="mono text-xs text-slate-400">200 THB</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. NEW: Gifting & Marketing Costs -->
+            <div class="dash-card p-5 border-l-4 border-pink-500">
+                <h3 class="text-xs font-bold text-pink-400 uppercase tracking-widest mb-4">Gifts & Marketing (Variable)</h3>
+                
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                            <input type="checkbox" id="checkBouquet" onchange="calculate()" class="w-4 h-4 accent-pink-500">
+                            <span>💐 Flower Bouquet</span>
+                        </label>
+                        <span class="mono text-xs text-pink-400 font-bold">500 THB</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                            <input type="checkbox" id="checkSouvenir" onchange="calculate()" class="w-4 h-4 accent-pink-500">
+                            <span>🎁 Local Souvenir</span>
+                        </label>
+                        <span class="mono text-xs text-pink-400 font-bold">100 THB</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                            <input type="checkbox" id="checkPremium" onchange="calculate()" class="w-4 h-4 accent-pink-500">
+                            <span>💎 Premium Gift (Silk/Amulet)</span>
+                        </label>
+                        <span class="mono text-xs text-pink-400 font-bold">800 THB</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Pricing Control -->
+            <div class="dash-card p-5 border-l-4 border-amber-500">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Price Setting</h3>
+                <div class="mb-4">
+                    <div class="flex justify-between mb-1">
+                        <label class="text-xs text-slate-300">Target Selling Price</label>
+                        <span id="priceVal" class="text-xs font-bold text-amber-500 mono">3000 THB</span>
+                    </div>
+                    <input type="range" id="priceInput" min="2000" max="8000" step="100" value="3000" oninput="calculate()" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: ANALYTICS -->
+        <div class="lg:col-span-8 space-y-6">
+            
+            <!-- KPI ROW -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Total Cost KPI -->
+                <div class="dash-card p-5">
+                    <p class="text-xs text-slate-400 uppercase mb-1">Total Cost / Unit</p>
+                    <h2 class="text-3xl font-bold text-white mono" id="totalCostDisplay">0</h2>
+                    <p class="text-xs text-slate-500 mt-2">Ops + Gifts + Fixed</p>
+                </div>
+                <!-- Net Profit KPI -->
+                <div class="dash-card p-5">
+                    <p class="text-xs text-slate-400 uppercase mb-1">Net Profit / Unit</p>
+                    <h2 class="text-3xl font-bold text-white mono" id="profitDisplay">0</h2>
+                    <p class="text-xs text-emerald-500 mt-2" id="roisDisplay">ROI: 0%</p>
+                </div>
+                <!-- Margin KPI -->
+                <div class="dash-card p-5 flex flex-col justify-between">
+                    <div>
+                        <p class="text-xs text-slate-400 uppercase mb-1">Net Margin %</p>
+                        <div class="flex items-center gap-3">
+                            <h2 class="text-3xl font-bold text-white mono" id="marginDisplay">0%</h2>
+                            <div id="statusBadge" class="status-badge status-crit">LOW</div>
+                        </div>
+                    </div>
+                    <div class="w-full bg-slate-700 h-1 mt-3 rounded-full overflow-hidden">
+                        <div id="marginBar" class="bg-amber-500 h-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ROW 2: COST COMPOSITION -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-1 dash-card p-5">
+                    <h4 class="text-sm font-bold text-slate-200 mb-4">Cost Structure</h4>
+                    <div class="chart-container" style="height: 200px;">
+                        <canvas id="costDoughnut"></canvas>
+                    </div>
+                    <p class="text-center text-xs text-slate-500 mt-2">Including Gift/Mktg Variance</p>
+                </div>
+                
+                <!-- NEW: SEASONAL FORECAST -->
+                <div class="lg:col-span-2 dash-card p-5">
+                    <div class="flex justify-between items-end mb-4">
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-200">Seasonal Profitability Forecast</h4>
+                            <p class="text-xs text-slate-500">Based on Phitsanulok Occasion Demand</p>
+                        </div>
+                        <div class="flex gap-2 text-xs">
+                            <span class="flex items-center gap-1 text-slate-400"><span class="w-2 h-2 bg-amber-500 rounded-full"></span>Profit</span>
+                            <span class="flex items-center gap-1 text-slate-400"><span class="w-2 h-2 bg-blue-400 rounded-full"></span>Vol</span>
+                        </div>
+                    </div>
+                    <div class="chart-container" style="height: 200px;">
+                        <canvas id="seasonalChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- OCCASION DEMAND TABLE -->
+            <div class="dash-card p-5">
+                <h4 class="text-sm font-bold text-slate-200 mb-3 border-b border-slate-700 pb-2">Demand Drivers: Season & Occasion</h4>
+                <div class="overflow-x-auto custom-scroll">
+                    <table class="w-full text-xs text-left text-slate-400">
+                        <thead class="text-xs text-slate-500 uppercase bg-slate-800">
+                            <tr>
+                                <th class="px-3 py-2">Month</th>
+                                <th class="px-3 py-2">Primary Occasion</th>
+                                <th class="px-3 py-2">Demand Factor</th>
+                                <th class="px-3 py-2 text-right">Proj. Packages Sold</th>
+                            </tr>
+                        </thead>
+                        <tbody id="demandTableBody" class="divide-y divide-slate-700">
+                            <!-- JS Generated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- CONFIGURATION ---
+        const costs = {
+            room: { standard: 350, deluxe: 500, suite: 800 },
+            bf: 120, dinner: 350, tour: 200,
+            // New Gifts
+            bouquet: 500, souvenir: 100, premium: 800,
+            fixed: 400 // Fixed alloc per unit
+        };
+
+        // Phitsanulok Specific Seasonality
+        const seasonality = [
+            { month: "Jan", occasion: "New Year / Cool Season", factor: 1.2, units: 80 },
+            { month: "Feb", occasion: "CNY / Wat Yai Pilgrimage", factor: 1.0, units: 65 },
+            { month: "Mar", occasion: "School Break", factor: 0.9, units: 50 },
+            { month: "Apr", occasion: "Songkran (Peak)", factor: 1.5, units: 110 },
+            { month: "May", occasion: "Low Season", factor: 0.7, units: 40 },
+            { month: "Jun", occasion: "Low Season", factor: 0.7, units: 40 },
+            { month: "Jul", occasion: "Asalha Puja (Start Lent)", factor: 0.9, units: 55 },
+            { month: "Aug", occasion: "Rainy Season", factor: 0.6, units: 35 },
+            { month: "Sep", occasion: "Long Boat Racing (Major)", factor: 1.3, units: 95 },
+            { month: "Oct", occasion: "Ok Phansa (End Lent)", factor: 1.1, units: 75 },
+            { month: "Nov", occasion: "Loy Krathong", factor: 1.4, units: 100 },
+            { month: "Dec", occasion: "Winter / Year End", factor: 1.5, units: 110 }
+        ];
+
+        // --- STATE ---
+        let chartDoughnut = null;
+        let chartSeasonal = null;
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initCharts();
+            loadPersona('ev');
+        });
+
+        // --- LOGIC: PERSONA PRESETS ---
+        function loadPersona(type) {
+            // Reset Toggles
+            ['checkBreakfast', 'checkDinner', 'checkTour', 'checkBouquet', 'checkSouvenir', 'checkPremium']
+                .forEach(id => document.getElementById(id).checked = false);
+
+            if (type === 'ev') {
+                document.getElementById('roomSelect').value = 'deluxe';
+                document.getElementById('checkBreakfast').checked = true;
+                document.getElementById('checkDinner').checked = true;
+                document.getElementById('checkSouvenir').checked = true; // Small gift
+                document.getElementById('priceInput').value = 3200;
+            } else if (type === 'saimu') {
+                document.getElementById('roomSelect').value = 'suite';
+                document.getElementById('checkBreakfast').checked = true;
+                document.getElementById('checkTour').checked = true;
+                document.getElementById('checkPremium').checked = true; // Essential for VIP
+                document.getElementById('priceInput').value = 5500;
+            } else if (type === 'anniversary') {
+                document.getElementById('roomSelect').value = 'suite';
+                document.getElementById('checkBreakfast').checked = true;
+                document.getElementById('checkDinner').checked = true;
+                document.getElementById('checkBouquet').checked = true; // Essential
+                document.getElementById('priceInput').value = 4500;
+            }
+
+            calculate();
+        }
+
+        // --- LOGIC: CALCULATOR ---
+        function calculate() {
+            // 1. Get Inputs
+            const roomType = document.getElementById('roomSelect').value;
+            const sellPrice = parseInt(document.getElementById('priceInput').value);
+
+            // Toggles
+            const hasBF = document.getElementById('checkBreakfast').checked;
+            const hasDinner = document.getElementById('checkDinner').checked;
+            const hasTour = document.getElementById('checkTour').checked;
+            // Gift Toggles
+            const hasBouquet = document.getElementById('checkBouquet').checked;
+            const hasSouvenir = document.getElementById('checkSouvenir').checked;
+            const hasPremium = document.getElementById('checkPremium').checked;
+
+            // 2. Cost Calc
+            let vcRoom = costs.room[roomType];
+            let vcFB = (hasBF ? costs.bf : 0) + (hasDinner ? costs.dinner : 0);
+            let vcOps = (hasTour ? costs.tour : 0);
+            let vcGifts = (hasBouquet ? costs.bouquet : 0) + (hasSouvenir ? costs.souvenir : 0) + (hasPremium ? costs.premium : 0);
+
+            let totalVC = vcRoom + vcFB + vcOps + vcGifts;
+            let totalCost = totalVC + costs.fixed;
+            let profit = sellPrice - totalCost;
+            let margin = (profit / sellPrice) * 100;
+            let roi = totalCost > 0 ? (profit / totalCost) * 100 : 0;
+
+            // 3. UI Updates
+            document.getElementById('priceVal').innerText = sellPrice.toLocaleString() + " THB";
+            document.getElementById('headerPrice').innerText = sellPrice.toLocaleString() + " THB";
+            document.getElementById('totalCostDisplay').innerText = totalCost.toLocaleString();
+            document.getElementById('profitDisplay').innerText = profit.toLocaleString();
+            document.getElementById('roisDisplay').innerText = `ROI: ${roi.toFixed(0)}%`;
+            document.getElementById('marginDisplay').innerText = margin.toFixed(1) + "%";
+
+            // Status Badge
+            const badge = document.getElementById('statusBadge');
+            const bar = document.getElementById('marginBar');
+            bar.style.width = Math.max(0, Math.min(100, margin)) + "%";
+
+            if (margin >= 40) {
+                badge.className = "status-badge status-ok"; badge.innerText = "OPTIMAL"; bar.classList.add('bg-emerald-500');
+            } else if (margin >= 25) {
+                badge.className = "status-badge status-warn"; badge.innerText = "CAUTION"; bar.classList.add('bg-amber-500');
+            } else {
+                badge.className = "status-badge status-crit"; badge.innerText = "LOW MARGIN"; bar.classList.add('bg-red-500');
+            }
+
+            // 4. Update Charts & Forecasting
+            updateDoughnut(vcRoom, vcFB, vcOps, vcGifts, costs.fixed);
+            updateSeasonalForecast(profit);
+        }
+
+        // --- CHARTS LOGIC ---
+        function initCharts() {
+            // 1. Doughnut (Cost Comp)
+            const ctxD = document.getElementById('costDoughnut').getContext('2d');
+            chartDoughnut = new Chart(ctxD, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Room', 'F&B', 'Ops', 'Gifts', 'Fixed'],
+                    datasets: [{
+                        data: [0,0,0,0,0],
+                        backgroundColor: ['#3B82F6', '#F97316', '#6366F1', '#EC4899', '#475569'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: { legend: { position: 'right', labels: { color: '#94A3B8', boxWidth: 10, font: {size:10} } } }
+                }
+            });
+
+            // 2. Seasonal (Forecast)
+            const ctxS = document.getElementById('seasonalChart').getContext('2d');
+            chartSeasonal = new Chart(ctxS, {
+                type: 'bar',
+                data: {
+                    labels: seasonality.map(s => s.month),
+                    datasets: [
+                        {
+                            label: 'Net Profit (THB)',
+                            data: [],
+                            backgroundColor: '#D97706',
+                            yAxisID: 'y',
+                            borderRadius: 2
+                        },
+                        {
+                            type: 'line',
+                            label: 'Packages Sold',
+                            data: seasonality.map(s => s.units),
+                            borderColor: '#60A5FA',
+                            borderWidth: 2,
+                            yAxisID: 'y1',
+                            pointBackgroundColor: '#1E293B',
+                            pointRadius: 3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#94A3B8', font: {size:10} } },
+                        y: { display: false, grid: { display: false } },
+                        y1: { display: false, position: 'right', grid: { display: false } }
+                    },
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => ctx.dataset.label + ": " + ctx.raw.toLocaleString()
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateDoughnut(room, fb, ops, gifts, fixed) {
+            chartDoughnut.data.datasets[0].data = [room, fb, ops, gifts, fixed];
+            chartDoughnut.update();
+        }
+
+        function updateSeasonalForecast(unitProfit) {
+            // Update Table & Chart
+            const tbody = document.getElementById('demandTableBody');
+            tbody.innerHTML = '';
+            let totalAnnualProfit = 0;
+
+            const monthlyProfits = seasonality.map(s => {
+                const monthlyP = unitProfit * s.units;
+                totalAnnualProfit += monthlyP;
+
+                // Add Row to Table
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="px-3 py-2 font-bold text-slate-300">${s.month}</td>
+                    <td class="px-3 py-2 text-amber-500">${s.occasion}</td>
+                    <td class="px-3 py-2 text-center text-xs">${s.factor}x</td>
+                    <td class="px-3 py-2 text-right mono">${s.units}</td>
+                `;
+                tbody.appendChild(tr);
+
+                return monthlyP;
+            });
+
+            // Update Header Forecast
+            document.getElementById('yearlyProfitVal').innerText = totalAnnualProfit.toLocaleString() + " THB";
+
+            // Update Chart Data
+            chartSeasonal.data.datasets[0].data = monthlyProfits;
+            
+            // Highlight Peaks (Dynamic Coloring)
+            const colors = seasonality.map(s => s.factor >= 1.3 ? '#D97706' : '#334155'); // Amber for Peak, Slate for Normal
+            chartSeasonal.data.datasets[0].backgroundColor = colors;
+            
+            chartSeasonal.update();
+        }
+
+    </script>
+</body>
+</html>
